@@ -289,6 +289,10 @@
     .primary { background: var(--accent); color: #fff; }
 
     .secondary { background: var(--panel-2); color: #fff; }
+    .danger { background: #8b3030; color: #fff; }
+    .privacy-note { margin: 8px 0 12px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .form-field { display: grid; gap: 6px; margin: 12px 0; }
+    .form-field input { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px; padding: 11px; background: var(--panel); color: var(--text); }
 
     @media (max-width: 1000px) {
       .app { grid-template-columns: 245px minmax(0, 1fr); }
@@ -362,7 +366,7 @@
 
       <div class="input-area">
         <div class="input-box">
-          <textarea id="prompt" rows="1" maxlength="500" placeholder="Example: Search Wikipedia for renewable energy" aria-label="Message BrowserAI" onkeydown="handleKey(event)"></textarea>
+          <textarea id="prompt" rows="1" maxlength="1000" placeholder="Example: Search Wikipedia for renewable energy" aria-label="Message BrowserAI" onkeydown="handleKey(event)"></textarea>
           <button class="send-button" type="button" aria-label="Send message" onclick="sendMessage()">↑</button>
         </div>
         <div class="input-hint" id="inputHint">Enter to send · Shift + Enter for a new line</div>
@@ -406,6 +410,26 @@
     </div>
   </div>
 
+  <div class="modal" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
+    <div class="modal-content">
+      <h2 id="loginModalTitle">Admin sign-in</h2>
+      <p>Sign in to approve a browser task. Your password is sent only to this local BrowserAI server and is not saved in the dashboard.</p>
+      <form id="adminLoginForm">
+        <label class="form-field" for="adminUsername">Username
+          <input id="adminUsername" name="username" type="text" autocomplete="username" value="admin" required maxlength="80">
+        </label>
+        <label class="form-field" for="adminPassword">Password
+          <input id="adminPassword" name="password" type="password" autocomplete="current-password" required maxlength="256">
+        </label>
+        <p id="adminLoginMessage" role="status" aria-live="polite"></p>
+        <div class="modal-actions">
+          <button class="secondary" type="button" id="cancelAdminLogin">Cancel</button>
+          <button class="primary" type="submit" id="adminLoginSubmit">Sign in</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="modal" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
     <div class="modal-content">
       <h2 id="settingsModalTitle">Settings</h2>
@@ -421,6 +445,12 @@
         </dl>
         <p class="device-note">Device details are detected in this browser. They are shown locally in this page and are not used to identify you.</p>
       </section>
+      <section class="device-card" aria-labelledby="privacyControlsTitle">
+        <h3 id="privacyControlsTitle">Privacy controls</h3>
+        <p class="privacy-note">BrowserAI now uses a fresh browser profile for each task. This button clears saved downloads, screenshots, memory, task history, logs and any old persistent browser profile from this BrowserAI folder. This cannot be undone.</p>
+        <button class="danger" type="button" onclick="clearPrivateData()">Clear saved private data</button>
+        <p id="privateDataMessage" role="status" aria-live="polite"></p>
+      </section>
       <div class="modal-actions">
         <button class="primary" type="button" onclick="closeModal('settingsModal')">Done</button>
       </div>
@@ -429,7 +459,8 @@
 
   <script>
     let lastFocusedElement = null;
-    let taskAuthorization = null;
+    let csrfToken = null;
+    let adminAuthenticated = false;
     let automationAvailable = false;
     let taskInProgress = false;
     let approvedWebsites = [];
@@ -450,11 +481,11 @@
       document.querySelector('.send-button').disabled = disabled;
     }
 
-    // Local invitation code is stored only for this browser session.
+    // Invite codes live only in this browser tab's session storage.
     function getInviteCode() {
       let code = sessionStorage.getItem('browserai_invite_code');
       if (!code) {
-        code = window.prompt('Enter your BrowserAI invitation code:', 'browserai-local');
+        code = window.prompt('Enter your BrowserAI invitation code:');
         if (code === null) return '';
         code = code.trim();
         if (code) sessionStorage.setItem('browserai_invite_code', code);
@@ -462,26 +493,99 @@
       return code || '';
     }
 
-    function getTaskAuthorization() {
-      if (taskAuthorization) return taskAuthorization;
-      const password = window.prompt('Enter the server admin password to run a browser task:');
-      if (password === null) return null;
-      const bytes = new TextEncoder().encode('aham:' + password);
-      const binary = Array.from(bytes, byte => String.fromCharCode(byte)).join('');
-      taskAuthorization = 'Basic ' + btoa(binary);
-      return taskAuthorization;
+    async function refreshSession() {
+      const code = getInviteCode();
+      if (!code) throw new Error('An invitation code is required.');
+      const response = await fetch('/api/session', {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: { 'X-Invite-Code': code }
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'The local session could not be started.');
+      csrfToken = data.csrf_token || null;
+      adminAuthenticated = data.admin_authenticated === true;
+      const usernameField = document.getElementById('adminUsername');
+      if (usernameField && data.admin_username) usernameField.value = data.admin_username;
+      return data;
+    }
+
+    function showAdminLogin() {
+      return new Promise(resolve => {
+        const modal = document.getElementById('loginModal');
+        const form = document.getElementById('adminLoginForm');
+        const message = document.getElementById('adminLoginMessage');
+        const submit = document.getElementById('adminLoginSubmit');
+        const cancel = document.getElementById('cancelAdminLogin');
+        lastFocusedElement = document.activeElement;
+        message.textContent = '';
+        document.getElementById('adminPassword').value = '';
+        modal.classList.add('active');
+        document.getElementById('adminUsername').focus();
+
+        let settled = false;
+        const finish = success => {
+          if (settled) return;
+          settled = true;
+          modal.classList.remove('active');
+          lastFocusedElement?.focus();
+          resolve(success);
+        };
+
+        cancel.onclick = () => finish(false);
+        form.onsubmit = async event => {
+          event.preventDefault();
+          submit.disabled = true;
+          message.textContent = 'Signing in…';
+          try {
+            const response = await fetch('/api/admin/login', {
+              method: 'POST',
+              cache: 'no-store',
+              credentials: 'same-origin',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Invite-Code': getInviteCode(),
+                'X-CSRF-Token': csrfToken || ''
+              },
+              body: JSON.stringify({
+                username: document.getElementById('adminUsername').value,
+                password: document.getElementById('adminPassword').value
+              })
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.error || 'Sign-in failed.');
+            csrfToken = data.csrf_token || csrfToken;
+            adminAuthenticated = true;
+            document.getElementById('adminPassword').value = '';
+            finish(true);
+          } catch (error) {
+            message.textContent = error.message;
+            submit.disabled = false;
+            document.getElementById('adminPassword').value = '';
+          }
+        };
+      });
+    }
+
+    async function ensureAdminSession() {
+      await refreshSession();
+      if (adminAuthenticated) return true;
+      return showAdminLogin();
     }
 
     async function apiRequest(url, options = {}) {
-      const authorization = getTaskAuthorization();
-      if (!authorization) return null;
       const headers = new Headers(options.headers || {});
-      headers.set('Authorization', authorization);
-      const response = await fetch(url, { ...options, headers, cache: 'no-store', credentials: 'same-origin' });
-      if (response.status === 401) {
-        taskAuthorization = null;
-        throw new Error('The admin password was not accepted. Try again.');
+      headers.set('X-Invite-Code', getInviteCode());
+      const method = (options.method || 'GET').toUpperCase();
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+        headers.set('X-CSRF-Token', csrfToken || '');
       }
+      const response = await fetch(url, {
+        ...options,
+        headers,
+        cache: 'no-store',
+        credentials: 'same-origin'
+      });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'The server could not complete the request.');
       return data;
@@ -492,9 +596,9 @@
       const statusText = document.getElementById('backendStatusText');
       try {
         const code = getInviteCode();
-if (!code) throw new Error('An invitation code is required.');
-
-const response = await fetch('/api/status', {
+        if (!code) throw new Error('An invitation code is required.');
+        await refreshSession();
+        const response = await fetch('/api/status', {
   cache: 'no-store',
   headers: { 'X-Invite-Code': code }
 });
@@ -526,15 +630,17 @@ const response = await fetch('/api/status', {
         const parsed = JSON.parse(localStorage.getItem('browserai_saved_websites') || '[]');
         if (Array.isArray(parsed)) savedWebsites = parsed.filter(site => site && typeof site.url === 'string');
       } catch (_) {}
-      // Keep saved shortcuts only when their host is within the server's approved domains.
+      // Keep saved shortcuts only on exact hosts approved by the server.
       approvedWebsites = [...serverWebsites];
       savedWebsites.forEach(site => {
         try {
           const candidate = new URL(site.url);
           const allowed = serverWebsites.some(base => {
             const root = new URL(base.url);
-            return candidate.protocol === 'https:' &&
-              (candidate.hostname === root.hostname || candidate.hostname.endsWith('.' + root.hostname));
+            const sameApprovedHost = candidate.hostname === root.hostname ||
+              (root.hostname.startsWith('www.') && candidate.hostname === root.hostname.slice(4));
+            return candidate.protocol === 'https:' && !candidate.username && !candidate.password &&
+              (!candidate.port || candidate.port === '443') && sameApprovedHost;
           });
           if (allowed && !approvedWebsites.some(existing => existing.url === candidate.href)) {
             approvedWebsites.push({ name: site.name || candidate.hostname, url: candidate.href });
@@ -573,6 +679,12 @@ const response = await fetch('/api/status', {
 
     async function startBrowserTask(prompt) {
       try {
+        const signedIn = await ensureAdminSession();
+        if (!signedIn) {
+          setTaskControlsDisabled(false);
+          document.getElementById('currentStatus').textContent = 'Waiting for admin sign-in';
+          return;
+        }
         const task = await apiRequest('/api/tasks', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -605,11 +717,11 @@ const response = await fetch('/api/status', {
           window.setTimeout(() => pollBrowserTask(taskId), 1000);
           return;
         }
-        if (task.status === 'failed') throw new Error(task.error || 'The browser task failed.');
+        if (task.status === 'failed' || task.status === 'rejected') throw new Error(task.error || task.message || 'The browser task did not complete.');
 
         const result = task.result || {};
         const summary = [
-          'Task ' + (result.status || 'finished').toLowerCase() + '.',
+          'Task ' + (task.status || (result.status || 'finished').toLowerCase()) + '.',
           'Completed: ' + (result.completed ?? 0) + '/' + (result.total ?? 0),
           'Failed: ' + (result.failed ?? 0),
           'Rejected: ' + (result.rejected ?? 0)
@@ -618,14 +730,30 @@ const response = await fetch('/api/status', {
           summary.push('', 'Plan:', ...result.commands.map(command => '• ' + command));
         }
         addMessage(summary.join('\n'), 'ai');
-        addActivity('Browser task ' + (result.status || 'finished').toLowerCase(), '✓');
-        document.getElementById('currentStatus').textContent = 'Task ' + (result.status || 'finished').toLowerCase();
+        const finalState = task.status || (result.status || 'finished').toLowerCase();
+        addActivity('Browser task ' + finalState, finalState === 'succeeded' ? '✓' : '!');
+        document.getElementById('currentStatus').textContent = 'Task ' + finalState;
         setTaskControlsDisabled(false);
       } catch (error) {
         addMessage(error.message, 'ai');
         addActivity('Browser task failed', '!');
         document.getElementById('currentStatus').textContent = 'Task failed';
         setTaskControlsDisabled(false);
+      }
+    }
+
+    async function clearPrivateData() {
+      const message = document.getElementById('privateDataMessage');
+      if (!window.confirm('Clear BrowserAI downloads, screenshots, saved memory, task history, logs and any old saved browser profile? This cannot be undone.')) return;
+      try {
+        const signedIn = await ensureAdminSession();
+        if (!signedIn) return;
+        const result = await apiRequest('/api/private-data', { method: 'DELETE' });
+        const details = result.details || {};
+        const count = Object.values(details).reduce((total, value) => total + (Number(value) || 0), 0);
+        message.textContent = 'Private data cleared. Removed ' + count + ' saved item(s).';
+      } catch (error) {
+        message.textContent = error.message;
       }
     }
 
@@ -719,9 +847,10 @@ const response = await fetch('/api/status', {
         message.textContent = 'Enter a valid URL.';
         return;
       }
-      if (url.protocol !== 'https:' || !approvedWebsites.some(site => {
+      if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443') || !approvedWebsites.some(site => {
         const approved = new URL(site.url);
-        return url.hostname === approved.hostname || url.hostname.endsWith('.' + approved.hostname);
+        return url.hostname === approved.hostname ||
+          (approved.hostname.startsWith('www.') && url.hostname === approved.hostname.slice(4));
       })) {
         message.textContent = 'That website is not in the approved list.';
         return;
@@ -737,6 +866,11 @@ const response = await fetch('/api/status', {
 
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape') {
+        const loginModal = document.getElementById('loginModal');
+        if (loginModal?.classList.contains('active')) {
+          document.getElementById('cancelAdminLogin').click();
+          return;
+        }
         document.querySelectorAll('.modal.active').forEach(modal => closeModal(modal.id));
       }
     });

@@ -40,13 +40,14 @@ You should see these files:
   browser_agent.py          The part that plans and performs browser actions.
   index.html                The page you use as the BrowserAI dashboard.
   requirements.txt          A list of extra Python components BrowserAI needs.
-  .env                      Your editable BrowserAI settings.
+  .env                      Your editable BrowserAI settings (copy .env.example to create it).
   .env.example              A clean example of the settings file.
   Foraibackendtasker.bat    The Windows file you double-click to set up and start it.
   Manual.txt                This guide.
 
-You normally do not need to open, edit, or understand any of the files above.
-The .bat file is the launcher. Think of it as the Start button for BrowserAI.
+If there is no .env file yet, copy .env.example and rename the copy to .env.
+You can leave the default settings in place for the first start. The .bat file
+is the launcher. Think of it as the Start button for BrowserAI.
 
 Keep all the files together in the same folder. Do not move just one file out
 of the folder, because BrowserAI needs the files to work together.
@@ -101,6 +102,8 @@ Windows needs the files to be extracted into a normal folder first.
 4. Follow the Windows prompt to extract the files.
 5. Open the extracted folder. You should be able to see Manual.txt and
    Foraibackendtasker.bat in the same folder as the other project files.
+6. If you want to edit settings, copy .env.example and rename the copy to .env.
+   Do not put a real password or invitation code into a ZIP you share.
 
 For example, you could place the folder here:
 
@@ -131,13 +134,15 @@ the AI model if it is not already installed.
 7. BrowserAI checks Ollama and checks whether the AI model is installed. If
    the default model, "phi3", is missing, Ollama downloads it. This download
    may be large and may take a while depending on your internet speed.
-8. The command window asks you to create an admin password. Type a password
-   and press Enter. The characters are hidden while you type. Choose a
-   password you can remember, but do not share it with other people.
-9. BrowserAI then displays an invitation code in the command window. This is
-   a temporary code for this launch. Keep the command window open so you can
-   refer to the code.
-10. When the window says BrowserAI is ready, open Google Chrome, Microsoft Edge, or another modern browser on this same
+8. BrowserAI displays an invitation code in the command window. If you left
+   BROWSERAI_INVITE_CODES blank in .env, this code is randomly generated for
+   this launch and changes the next time you start BrowserAI. Keep the command
+   window open so you can refer to it.
+9. If no admin password of at least 12 characters is saved in .env, the
+   command window asks you to create one. Type a password and press Enter.
+   The characters are hidden. The dashboard uses the admin username
+   configured in .env (default: admin) and this password. Keep both private.
+10. When the Python server is running, open Google Chrome, Microsoft Edge, or another modern browser on this same
     computer and go to:
 
       http://127.0.0.1:5000
@@ -222,17 +227,18 @@ When you send a request:
 1. BrowserAI checks that the request is within its task limits.
 2. A confirmation message appears before the browser task starts. Read it
    and choose whether to continue.
-3. BrowserAI asks for the admin password before running the task. This is a
-   normal browser prompt; unlike the hidden password-creation prompt in the
-   command window, characters entered into this browser prompt may be visible.
-   Be aware of who can see your screen.
+3. The first time you submit a task in a dashboard session, an Admin sign-in
+   window appears. Enter the configured username and admin password. The
+   password field is masked, and the dashboard does not save the password.
+   Later tasks use a short-lived signed session. The session ends when the
+   server restarts or its eight-hour lifetime expires.
 4. The Activity Monitor shows progress while the task runs.
 5. Wait for the task to finish before sending another one. Only one browser
    task can run at a time.
 6. Read the result and check whether it actually completed what you asked.
 
 The task text is limited to 1,000 characters by the backend. The dashboard
-input itself has a 500-character limit. The browser agent can plan up to 35
+input itself has a 1,000-character limit. The browser agent can plan up to 35
 actions for one task. If a request is too large, split it into smaller tasks.
 
 
@@ -271,27 +277,37 @@ LOCAL USE
   unless a qualified person has reviewed the security implications.
 
 INVITATION CODE
-  The invitation code is stored in the .env file and appears in the black
-  command window when BrowserAI starts. It stays the same until you change it
-  in .env. Treat it as private and choose a code that you do not use elsewhere.
+  The invitation code appears in the black command window when BrowserAI
+  starts. If BROWSERAI_INVITE_CODES is blank in .env, the launcher creates a
+  random code for that launch only. You can set your own code in .env if you
+  prefer a fixed code. Treat it as private and do not reuse another password.
+
+ADMIN SESSION
+  BrowserAI checks the configured admin username and password on the local
+  server. After sign-in, it uses a short-lived, signed session cookie and
+  CSRF tokens for actions that change data. The session ends when the server
+  restarts or its eight-hour lifetime expires.
 
 ADMIN PASSWORD
-  The password you create at startup is required to submit browser tasks.
-  Keep it private. The initial password-creation prompt hides what you type.
-  The later browser prompt used when submitting a task may show the characters
-  you type, so do not enter it where someone can easily see your screen.
+  The admin password is entered in a masked dashboard sign-in field. It must
+  be at least 12 characters. If a suitable password is not saved in .env, the
+  Windows launcher asks you to create one with hidden typing at startup. Keep
+  the password private.
 
 BROWSER PROFILE AND SIGN-INS
-  BrowserAI creates an "agent_data" folder beside the project files. It uses
-  a separate Edge browser profile stored inside that folder. The profile can
-  retain cookies and signed-in sessions, as well as browsing data. Anyone who
-  gets access to that folder may be able to access private browser data.
-  Do not send the agent_data folder to your friend or upload it publicly.
+  Every browser task receives a fresh temporary Chrome or Edge profile. The
+  profile is closed and removed when the task ends, so cookies and sign-ins
+  are not reused between tasks. BrowserAI is not designed to use a saved
+  personal browser login. Temporary profile files may remain in the Windows
+  temporary folder if the computer or process is forcibly interrupted.
 
-DOWNLOADS AND SCREENSHOTS
-  BrowserAI stores its downloads and screenshots inside the agent_data
-  folder. Check those files before sharing your project or computer with
-  someone else. They may contain personal information.
+DOWNLOADS, SCREENSHOTS AND SAVED CONTEXT
+  BrowserAI stores downloads, screenshots, memory and task history inside the
+  agent_data folder. These may contain personal information. The Settings
+  page includes a Clear saved private data button that clears downloads,
+  screenshots, memory, task history, log files and any old persistent browser
+  profile. This action cannot be undone.
+  Do not send the agent_data folder to your friend or upload it publicly.
 
 AUTOMATED ACTIONS
   BrowserAI can make mistakes. It may misunderstand a request, read a page
@@ -305,10 +321,10 @@ AUTOMATED ACTIONS
   every individual action on a website will be shown to you first.
 
 ACCOUNT SECURITY
-  If you use a website that contains private information, remember that the
-  browser profile can preserve your sign-in. Do not leave BrowserAI running
-  unattended on a shared computer. Sign out of websites when appropriate and
-  protect your Windows user account with its own password.
+  BrowserAI uses a clean browser profile for each task and does not preserve
+  website sign-ins between tasks. Do not ask it to access personal accounts or
+  perform sensitive actions. Protect your Windows user account with its own
+  password, and do not leave the dashboard open on a shared computer.
 
 
 9. STOPPING BROWSERAI
@@ -326,9 +342,12 @@ browser task. It is better to stop BrowserAI this way rather than force-close
 it while it is in the middle of a task.
 
 To start it again later, double-click Foraibackendtasker.bat again. Use the
-invitation code shown in the black window. If BROWSERAI_ADMIN_PASSWORD is left
-blank in .env, the launcher asks you for the admin password at startup. If you
-set a password in .env, BrowserAI uses that value instead.
+invitation code shown in the black window. If BROWSERAI_INVITE_CODES is blank
+in .env, a new random invitation code is generated at each launch. If
+BROWSERAI_ADMIN_PASSWORD is blank or shorter than 12 characters in .env,
+the launcher asks you to create an admin password at startup. If you set a
+password of at least 12 characters in .env, BrowserAI uses that value instead. The admin username defaults to "admin" and can be changed with
+BROWSERAI_ADMIN_USERNAME.
 
 
 10. FILES AND FOLDERS THAT MAY APPEAR
@@ -340,8 +359,9 @@ When BrowserAI runs, it may create these folders beside the project files:
                needs. Do not delete it while BrowserAI is running. If you
                delete it, the launcher will need to create it again.
 
-  agent_data   Browser profile, task information, memory data, screenshots,
-               and downloaded files. Treat this folder as private.
+  agent_data   Task memory, screenshots, and downloaded files. Treat this
+               folder as private. Browser profiles are temporary and are not
+               stored here.
 
   logs         Log files that can help diagnose problems. Logs may contain
                technical details about tasks and should be checked before
@@ -464,15 +484,20 @@ SETTINGS YOU CAN CHANGE
   PORT
     Sets the local dashboard port. The default is 5000. Usually leave it alone.
 
+  BROWSERAI_ADMIN_USERNAME
+    Sets the username for the dashboard admin sign-in. The default is "admin".
+
   BROWSERAI_ADMIN_PASSWORD
-    Leave the value blank to be asked to create a password when BrowserAI
-    starts. Alternatively, enter a password after the = sign. If you do this,
-    anyone who can open the .env file can read that password, so protect the
-    file and do not include it in a ZIP you send to someone else.
+    Use at least 12 characters. Leave the value blank to be asked to create a
+    password when BrowserAI starts. Alternatively, enter a password after the
+    = sign. If you do this, anyone who can open the .env file can read that
+    password, so protect the file and do not include it in a ZIP you send to
+    someone else.
 
   BROWSERAI_INVITE_CODES
-    Sets the code needed to enter the dashboard. Change the value after =
-    to a code you choose. Do not use a code that you also use elsewhere.
+    Optionally sets one or more invitation codes separated by commas. If
+    blank, the launcher creates a fresh random code at each launch. Do not
+    reuse an unrelated password as an invitation code.
 
   BROWSERAI_AGENT_ENABLED
     Use true to allow browser tasks or false to disable the agent.
@@ -489,7 +514,8 @@ SETTINGS YOU CAN CHANGE
     the dashboard. Selenium Manager attempts to locate a matching driver.
 
   BROWSER_AGENT_SETUP
-    Use 0 for normal use. The special value 1 enables browser setup mode.
+    Use 0 for normal use. The special value 1 opens a visible temporary
+    browser setup session. Sign-ins are not saved when that browser closes.
     Most users should leave this set to 0.
 
 IMPORTANT NOTES
@@ -544,18 +570,23 @@ The settings used by this project are:
     http://127.0.0.1:5000. If an advanced user changes the port, they must
     use the new number in the dashboard address too.
 
+  BROWSERAI_ADMIN_USERNAME
+    What it does: Sets the admin username used by the dashboard sign-in form.
+    The default is "admin".
+
   BROWSERAI_ADMIN_PASSWORD
     What it does: Provides the dashboard's admin password when BrowserAI
-    starts. Normally, the launcher asks you to create this password with
-    hidden typing. You do not need to set this variable yourself. Never save
-    a real password inside a batch file that you plan to share.
+    starts. Use at least 12 characters. Normally, the launcher asks you to
+    create this password with hidden typing. You do not need to set this
+    variable yourself. Never save a real password inside a batch file that you
+    plan to share.
 
   BROWSERAI_INVITE_CODES
-    What it does: Sets the invitation code required by the dashboard. The
-    supplied launcher creates a fresh random code each time it starts and
-    displays it in the command window. Use the code from the current session.
-    It is normal for the code to change after restarting BrowserAI. Do not
-    share screenshots that reveal the code.
+    What it does: Sets the invitation code required by the dashboard. When
+    this setting is blank, the launcher creates a fresh random code and
+    displays it in the command window. A code entered here stays fixed until
+    you change it. Use the code from the current session and do not share
+    screenshots that reveal it.
 
   BROWSERAI_AGENT_ENABLED
     What it does: Turns browser automation on or off in the server. The
@@ -568,10 +599,9 @@ The settings used by this project are:
     window. Visible mode is easier for a beginner to supervise.
 
   BROWSER_AGENT_SETUP
-    What it does: Enables a special browser setup mode when set to 1. This is
-    an advanced troubleshooting/configuration option, not part of normal
-    everyday use. Leave it unchanged unless the project maintainer tells you
-    to use it.
+    What it does: Opens a visible temporary browser session when set to 1.
+    This is an advanced troubleshooting option. Cookies and sign-ins are not
+    saved when the temporary browser closes. Leave it at 0 for normal use.
 
 DO I NEED TO CHANGE THESE SETTINGS?
   No. The included .env file already contains working defaults. For normal
