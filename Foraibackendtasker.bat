@@ -2,6 +2,18 @@
 setlocal
 cd /d "%~dp0"
 
+rem Create a private local settings file from the clean template on first run.
+if not exist ".env" (
+  if exist ".env.example" (
+    copy /y ".env.example" ".env" >nul
+    if errorlevel 1 goto :error
+    echo Created .env from .env.example.
+  ) else (
+    echo .env.example was not found. Restore the settings template and try again.
+    goto :error
+  )
+)
+
 echo ================================================
 echo          BrowserAI - Local Windows Setup
 echo ================================================
@@ -24,7 +36,7 @@ if not exist ".venv\Scripts\python.exe" (
 call ".venv\Scripts\activate.bat"
 if errorlevel 1 goto :error
 
-echo Installing Python packages (first run may take a few minutes)...
+echo Installing pinned Python packages (first run may take a few minutes)...
 python -m pip install --upgrade pip
 if errorlevel 1 goto :error
 python -m pip install -r requirements.txt

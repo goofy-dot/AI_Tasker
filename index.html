@@ -213,6 +213,8 @@
     .input-hint { max-width: 850px; margin: 8px auto 0; color: var(--muted); font-size: 11px; }
 
     .activity-panel { min-width: 0; border-left: 1px solid var(--border); background: #15161d; }
+    .topbar-actions { display: none; }
+    .topbar-actions button { border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; color: var(--text); background: var(--panel-2); }
 
     .activity-header {
       height: 65px;
@@ -257,12 +259,45 @@
 
     .modal-content {
       width: 100%;
-      max-width: 420px;
+      max-width: 560px;
+      max-height: 90vh;
+      overflow-y: auto;
       border: 1px solid var(--border);
       border-radius: 15px;
       padding: 25px;
       background: var(--panel);
     }
+
+    .plan-review {
+      max-width: 850px;
+      align-self: flex-start;
+      border: 1px solid var(--accent);
+      border-radius: 14px;
+      padding: 18px;
+      background: var(--panel);
+    }
+    .plan-review h3 { margin: 0 0 8px; }
+    .plan-review p, .plan-review li { color: #d5d6df; line-height: 1.6; }
+    .plan-review ol { padding-left: 22px; }
+    .plan-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .plan-actions button, .utility-list button, .chat-history button {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      background: var(--panel-2);
+      color: var(--text);
+    }
+    .plan-actions .primary { background: var(--accent); border-color: var(--accent); }
+    .utility-list { display: grid; gap: 8px; padding: 0; list-style: none; }
+    .utility-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); padding: 8px 0; overflow-wrap: anywhere; }
+    .utility-list small { display: block; color: var(--muted); }
+    .utility-list li.warning-item { border-left: 3px solid #d49b43; padding-left: 10px; }
+    .setting-row { display: grid; gap: 7px; margin: 12px 0; }
+    .setting-row select, .setting-row input { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px; color: var(--text); background: var(--bg); }
+    .chat-history { display: grid; gap: 6px; margin-top: 8px; }
+    .chat-history button { text-align: left; overflow-wrap: anywhere; }
+    .chat-history button[aria-current="true"] { border-color: var(--accent); }
+    [hidden] { display: none !important; }
 
     .modal-content h2 { margin: 0 0 14px; }
 
@@ -297,6 +332,18 @@
     @media (max-width: 1000px) {
       .app { grid-template-columns: 245px minmax(0, 1fr); }
       .activity-panel { display: none; }
+      .activity-panel.show-mobile {
+        display: block;
+        position: fixed;
+        z-index: 15;
+        top: 65px;
+        right: 0;
+        bottom: 0;
+        width: min(330px, 92vw);
+        border-left: 1px solid var(--border);
+        box-shadow: 0 12px 35px rgba(0,0,0,.4);
+      }
+      .topbar-actions { display: flex; }
     }
 
     @media (max-width: 750px) {
@@ -335,11 +382,13 @@
       <button class="new-chat" type="button" onclick="newChat()">+ New Chat</button>
 
       <div class="sidebar-label">WORKSPACE</div>
-      <button class="nav-item" type="button" onclick="newChat()" aria-label="Chat">💬 <span>Chat</span></button>
-      <button class="nav-item" type="button" onclick="openModal('webModal')" aria-label="Save approved website">🌐 <span>Save Approved Website</span></button>
+      <button class="nav-item" type="button" onclick="newChat()" aria-label="New chat">💬 <span>New Chat</span></button>
+      <button class="nav-item" type="button" onclick="openModal('webModal')" aria-label="Manage approved website shortcuts">🌐 <span>Website Shortcuts</span></button>
+      <div class="sidebar-label">RECENT CHATS</div>
+      <div id="chatHistory" class="chat-history" aria-label="Recent conversations"></div>
 
       <div class="sidebar-label">PREFERENCES</div>
-      <button class="nav-item" type="button" onclick="openModal('settingsModal')" aria-label="Settings">⚙️ <span>Settings</span></button>
+      <button class="nav-item" type="button" onclick="openSettings()" aria-label="Settings">⚙️ <span>Settings</span></button>
 
       <div class="sidebar-bottom">
         <div class="sidebar-label">FFCF COMMUNITY</div>
@@ -350,6 +399,9 @@
     <main class="main">
       <header class="topbar">
         <div>AI Browser Assistant</div>
+        <div class="topbar-actions">
+          <button id="activityToggle" class="secondary" type="button" onclick="toggleMobileActivity()" aria-controls="activityPanel" aria-expanded="false">Activity</button>
+        </div>
         <div class="status" id="backendStatus" role="status" aria-live="polite">
           <span class="status-dot" aria-hidden="true"></span>
           <span id="backendStatusText">Checking agent…</span>
@@ -373,7 +425,7 @@
       </div>
     </main>
 
-    <aside class="activity-panel" aria-label="Activity monitor">
+    <aside class="activity-panel" id="activityPanel" aria-label="Activity monitor">
       <header class="activity-header">
         <span>Activity Monitor</span>
         <button class="clear-button" type="button" onclick="clearActivity()">Clear</button>
@@ -382,6 +434,7 @@
         <div class="activity-status">
           <small>CURRENT STATUS</small>
           <strong id="currentStatus" role="status" aria-live="polite">Waiting for a task…</strong>
+          <button id="cancelTaskButton" class="danger" type="button" onclick="cancelCurrentTask()" hidden>Stop task</button>
         </div>
         <div class="activity-title">RECENT ACTIVITY</div>
         <div id="activityList">
@@ -432,22 +485,77 @@
 
   <div class="modal" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
     <div class="modal-content">
-      <h2 id="settingsModalTitle">Settings</h2>
-      <p>Browser tasks use the Ollama model and automation browser configured on the Windows computer running BrowserAI. The browser you use to view this dashboard can be different.</p>
+      <h2 id="settingsModalTitle">Settings &amp; privacy</h2>
+      <p>These settings apply to future BrowserAI tasks on this computer. The dashboard itself can be viewed in a different browser.</p>
+
+      <section class="device-card" aria-labelledby="setupTitle">
+        <h3 id="setupTitle">Setup checklist</h3>
+        <ul class="utility-list" id="setupChecklist"><li>Checking local services…</li></ul>
+      </section>
+
+      <section class="device-card" aria-labelledby="runtimeSettingsTitle">
+        <h3 id="runtimeSettingsTitle">AI and browser settings</h3>
+        <label class="setting-row" for="modelSelect">Ollama model
+          <select id="modelSelect"><option value="">Loading installed models…</option></select>
+        </label>
+        <label class="setting-row" for="browserSelect">Automation browser
+          <select id="browserSelect">
+            <option value="auto">Automatic (Chrome, then Edge)</option>
+            <option value="chrome">Google Chrome</option>
+            <option value="edge">Microsoft Edge</option>
+          </select>
+        </label>
+        <label class="setting-row" for="headlessSelect">Browser display
+          <select id="headlessSelect">
+            <option value="false">Show browser window</option>
+            <option value="true">Run hidden</option>
+          </select>
+        </label>
+        <button class="primary" type="button" onclick="saveRuntimeSettings()">Save settings</button>
+        <p id="settingsMessage" role="status" aria-live="polite"></p>
+      </section>
+
       <section class="device-card" aria-labelledby="deviceInfoTitle">
-        <h3 id="deviceInfoTitle">Your device &amp; browser</h3>
+        <h3 id="deviceInfoTitle">Dashboard device</h3>
         <dl class="device-details">
           <div><dt>Browser</dt><dd id="visitorBrowser">Detecting…</dd></div>
           <div><dt>Operating system</dt><dd id="visitorOS">Detecting…</dd></div>
           <div><dt>Device type</dt><dd id="visitorDevice">Detecting…</dd></div>
           <div><dt>Screen size</dt><dd id="visitorScreen">Detecting…</dd></div>
-          <div><dt>Automation browser preference</dt><dd id="automationBrowser">Checking server…</dd></div>
+          <div><dt>Automation browser</dt><dd id="automationBrowser">Checking server…</dd></div>
         </dl>
-        <p class="device-note">Device details are detected in this browser. They are shown locally in this page and are not used to identify you.</p>
       </section>
+
+      <section class="device-card" aria-labelledby="historyTitle">
+        <h3 id="historyTitle">Task history</h3>
+        <button class="secondary" type="button" onclick="loadTaskHistory()">Refresh history</button>
+        <ul class="utility-list" id="taskHistoryList"><li>No history loaded.</li></ul>
+      </section>
+
+      <section class="device-card" aria-labelledby="memoryTitle">
+        <h3 id="memoryTitle">Saved memory</h3>
+        <p class="privacy-note">Only review and remove facts you previously approved for storage.</p>
+        <button class="secondary" type="button" onclick="loadMemory()">Refresh memory</button>
+        <button class="danger" type="button" onclick="clearMemory()">Clear all memory</button>
+        <ul class="utility-list" id="memoryList"><li>No memory loaded.</li></ul>
+      </section>
+
+      <section class="device-card" aria-labelledby="screenshotTitle">
+        <h3 id="screenshotTitle">Saved screenshots</h3>
+        <button class="secondary" type="button" onclick="loadScreenshots()">Refresh screenshots</button>
+        <ul class="utility-list" id="screenshotList"><li>No screenshots loaded.</li></ul>
+      </section>
+
+      <section class="device-card" aria-labelledby="downloadsTitle">
+        <h3 id="downloadsTitle">Saved downloads</h3>
+        <p class="privacy-note">This is an inventory only. Files are not opened automatically. Review warnings before handling downloaded files.</p>
+        <button class="secondary" type="button" onclick="loadDownloads()">Refresh downloads</button>
+        <ul class="utility-list" id="downloadsList"><li>No downloads loaded.</li></ul>
+      </section>
+
       <section class="device-card" aria-labelledby="privacyControlsTitle">
-        <h3 id="privacyControlsTitle">Privacy controls</h3>
-        <p class="privacy-note">BrowserAI now uses a fresh browser profile for each task. This button clears saved downloads, screenshots, memory, task history, logs and any old persistent browser profile from this BrowserAI folder. This cannot be undone.</p>
+        <h3 id="privacyControlsTitle">Private-data controls</h3>
+        <p class="privacy-note">Clear saved downloads, screenshots, memory, task history and diagnostic logs from this BrowserAI folder. This cannot be undone.</p>
         <button class="danger" type="button" onclick="clearPrivateData()">Clear saved private data</button>
         <p id="privateDataMessage" role="status" aria-live="polite"></p>
       </section>
@@ -464,8 +572,73 @@
     let automationAvailable = false;
     let taskInProgress = false;
     let approvedWebsites = [];
+    let serverWebsiteUrls = [];
+    let activeTaskId = null;
+    let currentThreadId = localStorage.getItem('browserai_current_thread') || (typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : String(Date.now()));
 
-    function addMessage(text, type) {
+    function persistConversation() {
+      const messages = [...document.querySelectorAll('#messages .message')].map(item => ({
+        type: item.classList.contains('user-message') ? 'user' : 'ai',
+        text: item.textContent || ''
+      }));
+      if (!messages.length) return;
+      let threads = [];
+      try {
+        const saved = JSON.parse(localStorage.getItem('browserai_chat_threads') || '[]');
+        if (Array.isArray(saved)) threads = saved.filter(item => item && typeof item.id === 'string' && Array.isArray(item.messages));
+      } catch (_) {}
+      const firstUser = messages.find(item => item.type === 'user');
+      const thread = {
+        id: currentThreadId,
+        title: firstUser ? firstUser.text.slice(0, 48) : 'New conversation',
+        updatedAt: Date.now(),
+        messages
+      };
+      threads = [thread, ...threads.filter(item => item.id !== currentThreadId)].slice(0, 20);
+      try {
+        localStorage.setItem('browserai_chat_threads', JSON.stringify(threads));
+        localStorage.setItem('browserai_current_thread', currentThreadId);
+      } catch (_) {}
+      renderChatHistory(threads);
+    }
+
+    function renderChatHistory(knownThreads) {
+      const host = document.getElementById('chatHistory');
+      if (!host) return;
+      let threads = knownThreads;
+      if (!threads) {
+        try { threads = JSON.parse(localStorage.getItem('browserai_chat_threads') || '[]'); } catch (_) { threads = []; }
+      }
+      host.replaceChildren();
+      (Array.isArray(threads) ? threads : []).slice(0, 8).forEach(thread => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = thread.title || 'Conversation';
+        button.setAttribute('aria-current', String(thread.id === currentThreadId));
+        button.onclick = () => switchChat(thread.id);
+        host.appendChild(button);
+      });
+    }
+
+    function switchChat(threadId) {
+      if (taskInProgress) {
+        document.getElementById('currentStatus').textContent = 'Finish or cancel the active task before switching conversations.';
+        return;
+      }
+      persistConversation();
+      let threads = [];
+      try { threads = JSON.parse(localStorage.getItem('browserai_chat_threads') || '[]'); } catch (_) {}
+      const thread = Array.isArray(threads) ? threads.find(item => item.id === threadId) : null;
+      if (!thread) return;
+      currentThreadId = threadId;
+      localStorage.setItem('browserai_current_thread', currentThreadId);
+      const host = document.getElementById('messages');
+      host.replaceChildren();
+      (thread.messages || []).forEach(item => addMessage(item.text, item.type, false));
+      renderChatHistory(threads);
+    }
+
+    function addMessage(text, type, persist = true) {
       document.getElementById('welcome')?.remove();
       const messages = document.getElementById('messages');
       const message = document.createElement('div');
@@ -473,12 +646,14 @@
       message.textContent = text;
       messages.appendChild(message);
       messages.scrollTop = messages.scrollHeight;
+      if (persist) persistConversation();
     }
 
     function setTaskControlsDisabled(disabled) {
       taskInProgress = disabled;
       document.getElementById('prompt').disabled = disabled;
       document.querySelector('.send-button').disabled = disabled;
+      document.getElementById('cancelTaskButton').hidden = !disabled || !activeTaskId;
     }
 
     // Invite codes live only in this browser tab's session storage.
@@ -625,6 +800,7 @@
       const data = await response.json();
       if (!response.ok || !Array.isArray(data.websites)) throw new Error(data.error || 'Approved websites could not be loaded.');
       const serverWebsites = data.websites;
+      serverWebsiteUrls = serverWebsites.map(site => site.url);
       let savedWebsites = [];
       try {
         const parsed = JSON.parse(localStorage.getItem('browserai_saved_websites') || '[]');
@@ -643,7 +819,7 @@
               (!candidate.port || candidate.port === '443') && sameApprovedHost;
           });
           if (allowed && !approvedWebsites.some(existing => existing.url === candidate.href)) {
-            approvedWebsites.push({ name: site.name || candidate.hostname, url: candidate.href });
+            approvedWebsites.push({ name: site.name || candidate.hostname, url: candidate.href, saved: true });
           }
         } catch (_) {}
       });
@@ -694,10 +870,13 @@
           setTaskControlsDisabled(false);
           return;
         }
-        document.getElementById('currentStatus').textContent = 'Browser agent is working…';
-        addActivity('Browser agent started', '✦');
+        activeTaskId = task.id;
+        setTaskControlsDisabled(true);
+        document.getElementById('currentStatus').textContent = 'Task queued for planning…';
+        addActivity('Task added to queue', '✦');
         pollBrowserTask(task.id);
       } catch (error) {
+        activeTaskId = null;
         addMessage(error.message, 'ai');
         addActivity('Could not start browser task', '!');
         document.getElementById('currentStatus').textContent = 'Task could not start';
@@ -705,39 +884,114 @@
       }
     }
 
+    function renderPlanReview(task) {
+      document.getElementById('activePlanReview')?.remove();
+      const card = document.createElement('section');
+      card.id = 'activePlanReview';
+      card.className = 'plan-review';
+      card.setAttribute('aria-labelledby', 'planReviewTitle');
+      const heading = document.createElement('h3');
+      heading.id = 'planReviewTitle';
+      heading.textContent = 'Review the proposed plan';
+      const summary = document.createElement('p');
+      summary.textContent = task.plan?.summary || 'Review the steps before starting.';
+      const list = document.createElement('ol');
+      (task.plan?.commands || []).forEach(command => {
+        const item = document.createElement('li');
+        item.textContent = command;
+        list.appendChild(item);
+      });
+      const actions = document.createElement('div');
+      actions.className = 'plan-actions';
+      const approve = document.createElement('button');
+      approve.type = 'button';
+      approve.className = 'primary';
+      approve.textContent = 'Approve and run';
+      approve.onclick = () => approveCurrentPlan(task.id, approve);
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'secondary';
+      cancel.textContent = 'Cancel task';
+      cancel.onclick = cancelCurrentTask;
+      actions.append(approve, cancel);
+      card.append(heading, summary, list, actions);
+      document.getElementById('messages').appendChild(card);
+      card.scrollIntoView({ block: 'nearest' });
+    }
+
+    async function approveCurrentPlan(taskId, button) {
+      try {
+        button.disabled = true;
+        await apiRequest('/api/tasks/' + encodeURIComponent(taskId) + '/approve', { method: 'POST' });
+        document.getElementById('activePlanReview')?.remove();
+        document.getElementById('currentStatus').textContent = 'Approved. Waiting for browser execution…';
+        addActivity('Plan approved', '✓');
+        pollBrowserTask(taskId);
+      } catch (error) {
+        button.disabled = false;
+        addMessage(error.message, 'ai');
+      }
+    }
+
+    async function cancelCurrentTask() {
+      if (!activeTaskId) return;
+      const button = document.getElementById('cancelTaskButton');
+      button.disabled = true;
+      try {
+        await apiRequest('/api/tasks/' + encodeURIComponent(activeTaskId) + '/cancel', { method: 'POST' });
+        addActivity('Cancellation requested', '!');
+        pollBrowserTask(activeTaskId);
+      } catch (error) {
+        addMessage(error.message, 'ai');
+        button.disabled = false;
+      }
+    }
+
     async function pollBrowserTask(taskId) {
       try {
         const task = await apiRequest('/api/tasks/' + encodeURIComponent(taskId));
-        if (!task) {
-          setTaskControlsDisabled(false);
+        if (!task) return;
+        const status = task.status || 'unknown';
+        if (status === 'awaiting_approval') {
+          document.getElementById('currentStatus').textContent = task.message || 'Review the plan before continuing.';
+          renderPlanReview(task);
+          document.getElementById('cancelTaskButton').hidden = false;
+          document.getElementById('cancelTaskButton').disabled = false;
           return;
         }
-        if (task.status === 'running') {
-          document.getElementById('currentStatus').textContent = task.message || 'Browser agent is working…';
+        if (['queued', 'planning', 'running', 'cancelling'].includes(status)) {
+          const progress = task.progress || {};
+          const count = progress.total ? ` (${progress.completed || 0}/${progress.total})` : '';
+          document.getElementById('currentStatus').textContent = (task.message || 'BrowserAI is working…') + count;
+          document.getElementById('cancelTaskButton').hidden = false;
           window.setTimeout(() => pollBrowserTask(taskId), 1000);
           return;
         }
-        if (task.status === 'failed' || task.status === 'rejected') throw new Error(task.error || task.message || 'The browser task did not complete.');
 
+        document.getElementById('activePlanReview')?.remove();
         const result = task.result || {};
         const summary = [
-          'Task ' + (task.status || (result.status || 'finished').toLowerCase()) + '.',
-          'Completed: ' + (result.completed ?? 0) + '/' + (result.total ?? 0),
+          'Task ' + status + '.',
+          result.summary || task.message || 'No summary was returned.',
+          'Completed: ' + (result.completed ?? task.progress?.completed ?? 0) + '/' + (result.total ?? task.progress?.total ?? 0),
           'Failed: ' + (result.failed ?? 0),
-          'Rejected: ' + (result.rejected ?? 0)
+          'Rejected: ' + (result.rejected ?? 0),
+          'Final browser state verified: ' + (result.verified ? 'yes' : 'review recommended')
         ];
         if (Array.isArray(result.commands) && result.commands.length) {
-          summary.push('', 'Plan:', ...result.commands.map(command => '• ' + command));
+          summary.push('', 'Approved plan:', ...result.commands.map(command => '• ' + command));
         }
         addMessage(summary.join('\n'), 'ai');
-        const finalState = task.status || (result.status || 'finished').toLowerCase();
-        addActivity('Browser task ' + finalState, finalState === 'succeeded' ? '✓' : '!');
-        document.getElementById('currentStatus').textContent = 'Task ' + finalState;
+        addActivity('Browser task ' + status, status === 'succeeded' ? '✓' : '!');
+        document.getElementById('currentStatus').textContent = 'Task ' + status;
+        activeTaskId = null;
         setTaskControlsDisabled(false);
+        document.getElementById('cancelTaskButton').disabled = false;
       } catch (error) {
         addMessage(error.message, 'ai');
-        addActivity('Browser task failed', '!');
-        document.getElementById('currentStatus').textContent = 'Task failed';
+        addActivity('Could not refresh task status', '!');
+        document.getElementById('currentStatus').textContent = 'Could not refresh task';
+        activeTaskId = null;
         setTaskControlsDisabled(false);
       }
     }
@@ -755,6 +1009,223 @@
       } catch (error) {
         message.textContent = error.message;
       }
+    }
+
+    function toggleMobileActivity() {
+      const panel = document.getElementById('activityPanel');
+      const button = document.getElementById('activityToggle');
+      const opened = panel.classList.toggle('show-mobile');
+      button.setAttribute('aria-expanded', String(opened));
+    }
+
+    async function openSettings() {
+      const signedIn = await ensureAdminSession().catch(() => false);
+      if (!signedIn) return;
+      openModal('settingsModal');
+      await Promise.allSettled([
+        loadSetupChecklist(), loadRuntimeSettings(), loadTaskHistory(),
+        loadMemory(), loadScreenshots(), loadDownloads()
+      ]);
+    }
+
+    async function loadRuntimeSettings() {
+      const message = document.getElementById('settingsMessage');
+      try {
+        const data = await apiRequest('/api/settings');
+        const modelSelect = document.getElementById('modelSelect');
+        modelSelect.replaceChildren();
+        const models = Array.isArray(data.available_models) ? data.available_models : [];
+        models.forEach(model => {
+          const option = document.createElement('option');
+          option.value = model;
+          option.textContent = model;
+          modelSelect.appendChild(option);
+        });
+        if (!models.includes(data.model)) {
+          const option = document.createElement('option');
+          option.value = data.model;
+          option.textContent = data.model + ' (configured)';
+          modelSelect.appendChild(option);
+        }
+        modelSelect.value = data.model || '';
+        document.getElementById('browserSelect').value = data.browser || 'auto';
+        document.getElementById('headlessSelect').value = String(data.headless === true);
+        document.getElementById('automationBrowser').textContent = data.browser || 'auto';
+        message.textContent = `Task time limit: ${data.task_timeout_seconds}s · Queue limit: ${data.queue_limit}`;
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    }
+
+    async function saveRuntimeSettings() {
+      const message = document.getElementById('settingsMessage');
+      try {
+        const data = await apiRequest('/api/settings', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: document.getElementById('modelSelect').value,
+            browser: document.getElementById('browserSelect').value,
+            headless: document.getElementById('headlessSelect').value === 'true'
+          })
+        });
+        message.textContent = 'Settings saved for future tasks.';
+        showAutomationBrowser(data.browser);
+        addActivity('Runtime settings updated', '✓');
+        await checkAutomationStatus();
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    }
+
+    async function loadSetupChecklist() {
+      const list = document.getElementById('setupChecklist');
+      try {
+        const data = await apiRequest('/api/setup');
+        const checks = [
+          ['Local Python server', data.python_server],
+          ['Ollama service', data.ollama],
+          ['Selected model installed', data.model_ready],
+          ['Browser preference', true]
+        ];
+        list.replaceChildren();
+        checks.forEach(([label, ok]) => {
+          const item = document.createElement('li');
+          item.textContent = (ok ? '✓ ' : '○ ') + label;
+          list.appendChild(item);
+        });
+      } catch (error) {
+        list.textContent = error.message;
+      }
+    }
+
+    async function loadTaskHistory() {
+      const list = document.getElementById('taskHistoryList');
+      try {
+        const data = await apiRequest('/api/history');
+        list.replaceChildren();
+        (data.tasks || []).forEach(task => {
+          const item = document.createElement('li');
+          const text = document.createElement('span');
+          text.textContent = `${task.status || 'UNKNOWN'} · ${task.task || 'Task'} — ${task.summary || ''}`;
+          item.appendChild(text);
+          list.appendChild(item);
+        });
+        if (!list.children.length) list.textContent = 'No completed tasks yet.';
+      } catch (error) {
+        list.textContent = error.message;
+      }
+    }
+
+    async function loadMemory() {
+      const list = document.getElementById('memoryList');
+      try {
+        const data = await apiRequest('/api/memory');
+        list.replaceChildren();
+        (data.facts || []).forEach((fact, index) => {
+          const item = document.createElement('li');
+          const text = document.createElement('span');
+          text.textContent = fact;
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.textContent = 'Remove';
+          remove.setAttribute('aria-label', 'Remove saved memory item');
+          remove.onclick = () => deleteMemoryItem(index);
+          item.append(text, remove);
+          list.appendChild(item);
+        });
+        if (!list.children.length) list.textContent = 'No saved memory.';
+      } catch (error) {
+        list.textContent = error.message;
+      }
+    }
+
+    async function deleteMemoryItem(index) {
+      try {
+        await apiRequest('/api/memory/' + encodeURIComponent(index), { method: 'DELETE' });
+        await loadMemory();
+      } catch (error) {
+        document.getElementById('memoryList').textContent = error.message;
+      }
+    }
+
+    async function clearMemory() {
+      if (!window.confirm('Clear all saved memory facts? This cannot be undone.')) return;
+      try {
+        await apiRequest('/api/memory', { method: 'DELETE' });
+        await loadMemory();
+      } catch (error) {
+        document.getElementById('memoryList').textContent = error.message;
+      }
+    }
+
+    async function loadDownloads() {
+      const list = document.getElementById('downloadsList');
+      try {
+        const data = await apiRequest('/api/downloads');
+        list.replaceChildren();
+        (data.downloads || []).forEach(file => {
+          const item = document.createElement('li');
+          const text = document.createElement('span');
+          const size = Math.ceil((Number(file.size_bytes) || 0) / 1024);
+          text.textContent = `${file.name} · ${size} KB · ${file.type_allowed ? 'allowed extension · not scanned' : 'review required'}`;
+          if (!file.type_allowed) item.classList.add('warning-item');
+          item.appendChild(text);
+          if (file.warning) {
+            const warning = document.createElement('small');
+            warning.textContent = file.warning;
+            item.appendChild(warning);
+          }
+          list.appendChild(item);
+        });
+        if (!list.children.length) list.textContent = 'No saved downloads.';
+      } catch (error) {
+        list.textContent = error.message;
+      }
+    }
+
+    async function loadScreenshots() {
+      const list = document.getElementById('screenshotList');
+      try {
+        const data = await apiRequest('/api/screenshots');
+        list.replaceChildren();
+        (data.screenshots || []).forEach(itemData => {
+          const item = document.createElement('li');
+          const text = document.createElement('span');
+          text.textContent = `${itemData.name} · ${Math.ceil(itemData.size_bytes / 1024)} KB`;
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.textContent = 'Delete';
+          remove.setAttribute('aria-label', 'Delete saved screenshot');
+          remove.onclick = () => deleteScreenshot(itemData.name);
+          item.append(text, remove);
+          list.appendChild(item);
+        });
+        if (!list.children.length) list.textContent = 'No saved screenshots.';
+      } catch (error) {
+        list.textContent = error.message;
+      }
+    }
+
+    async function deleteScreenshot(filename) {
+      try {
+        await apiRequest('/api/screenshots/' + encodeURIComponent(filename), { method: 'DELETE' });
+        await loadScreenshots();
+      } catch (error) {
+        document.getElementById('screenshotList').textContent = error.message;
+      }
+    }
+
+    function restoreCurrentConversation() {
+      let threads = [];
+      try { threads = JSON.parse(localStorage.getItem('browserai_chat_threads') || '[]'); } catch (_) {}
+      const currentId = localStorage.getItem('browserai_current_thread') || currentThreadId;
+      const current = Array.isArray(threads) ? threads.find(item => item.id === currentId) : null;
+      if (current) {
+        currentThreadId = current.id;
+        current.messages.forEach(item => addMessage(item.text, item.type, false));
+      }
+      renderChatHistory(threads);
     }
 
     function handleKey(event) {
@@ -788,6 +1259,13 @@
     }
 
     function newChat() {
+      if (taskInProgress) {
+        document.getElementById('currentStatus').textContent = 'Finish or cancel the active task before starting a new conversation.';
+        return;
+      }
+      persistConversation();
+      currentThreadId = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
+      localStorage.setItem('browserai_current_thread', currentThreadId);
       const messages = document.getElementById('messages');
       messages.replaceChildren();
       const welcome = document.createElement('section');
@@ -802,6 +1280,7 @@
       description.textContent = 'Start a new task with BrowserAI.';
       welcome.append(icon, title, description);
       messages.appendChild(welcome);
+      renderChatHistory();
       document.getElementById('prompt').focus();
       document.getElementById('currentStatus').textContent = 'Waiting for a task…';
     }
@@ -810,18 +1289,20 @@
       lastFocusedElement = document.activeElement;
       const modal = document.getElementById(id);
       modal.classList.add('active');
-      modal.querySelector('input, button')?.focus();
+      modal.setAttribute('aria-hidden', 'false');
+      modal.querySelector('input, select, button')?.focus();
     }
 
     function closeModal(id) {
-      document.getElementById(id).classList.remove('active');
+      const modal = document.getElementById(id);
+      modal.classList.remove('active');
+      modal.setAttribute('aria-hidden', 'true');
       lastFocusedElement?.focus();
     }
 
     function saveApprovedWebsites() {
-      try {
-        localStorage.setItem('browserai_saved_websites', JSON.stringify(approvedWebsites));
-      } catch (_) {}
+      const custom = approvedWebsites.filter(site => !serverWebsiteUrls.includes(site.url));
+      try { localStorage.setItem('browserai_saved_websites', JSON.stringify(custom)); } catch (_) {}
     }
 
     function renderSavedWebsites() {
@@ -835,6 +1316,18 @@
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         item.appendChild(link);
+        if (!serverWebsiteUrls.includes(website.url)) {
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.textContent = 'Remove';
+          remove.setAttribute('aria-label', 'Remove saved website shortcut');
+          remove.onclick = () => {
+            approvedWebsites = approvedWebsites.filter(site => site.url !== website.url);
+            saveApprovedWebsites();
+            renderSavedWebsites();
+          };
+          item.appendChild(remove);
+        }
         list.appendChild(item);
       });
     }
@@ -856,7 +1349,7 @@
         return;
       }
       if (!approvedWebsites.some(site => site.url === url.href)) {
-        approvedWebsites.push({ name: url.hostname, url: url.href });
+        approvedWebsites.push({ name: url.hostname, url: url.href, saved: true });
         saveApprovedWebsites();
         renderSavedWebsites();
       }
@@ -872,6 +1365,20 @@
           return;
         }
         document.querySelectorAll('.modal.active').forEach(modal => closeModal(modal.id));
+        return;
+      }
+      if (event.key === 'Tab') {
+        const modal = document.querySelector('.modal.active');
+        if (!modal) return;
+        const focusable = [...modal.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]')];
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault(); last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault(); first.focus();
+        }
       }
     });
 
@@ -906,7 +1413,11 @@
       document.getElementById('automationBrowser').textContent = labels[choice] || 'Automatic selection';
     }
 
-    window.addEventListener('DOMContentLoaded', () => { detectVisitorDevice(); checkAutomationStatus(); });
+    window.addEventListener('DOMContentLoaded', () => {
+      detectVisitorDevice();
+      restoreCurrentConversation();
+      checkAutomationStatus();
+    });
   </script>
 </body>
 </html>
